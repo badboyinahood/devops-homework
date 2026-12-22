@@ -1,0 +1,47 @@
+replicaCount: 2
+
+image:
+  repository: "232547853268.dkr.ecr.eu-north-1.amazonaws.com/lesson-8-9-ecr"
+  tag: "bootstrap"
+  pullPolicy: IfNotPresent
+
+containerPort: 8000
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+config:
+  DJANGO_DEBUG: "False"
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+  POSTGRES_DB: "django_db"
+  POSTGRES_USER: "django_user"
+
+secret:
+  existingSecret: django-app-secret
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+postgres:
+  image: postgres:16
+  port: 5432
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

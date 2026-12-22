@@ -1,0 +1,163 @@
+pipeline {
+    agent {
+        kubernetes {
+            yamlFile 'lesson-8-9/jenkins/agent.yaml'
+            defaultContainer 'jnlp'
+        }
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    environment {
+        AWS_REGION = 'eu-north-1'
+        AWS_DEFAULT_REGION = 'eu-north-1'
+        ECR_REGISTRY = '232547853268.dkr.ecr.eu-north-1.amazonaws.com'
+        ECR_REPOSITORY = 'lesson-8-9-ecr'
+        GITOPS_REPO = 'https://github.com/badboyinahood/devops-gitops.git'
+        GITOPS_BRANCH = 'main'
+        GITOPS_VALUES = 'charts/django-app/values.yaml'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    def scmVars = checkout scm
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${scmVars.GIT_COMMIT.take(7)}"
+                    env.IMAGE_URI = "${env.ECR_REGISTRY}/${env.ECR_REPOSITORY}:${env.IMAGE_TAG}"
+                }
+
+                echo "Building image: ${env.IMAGE_URI}"
+            }
+        }
+
+        stage('ECR Authentication') {
+            steps {
+                container('aws-cli') {
+                    sh '''
+                        set +x
+                        set -eu
+
+                        aws sts get-caller-identity
+
+                        TOKEN=$(aws ecr get-login-password --region "$AWS_REGION")
+                        AUTH=$(printf 'AWS:%s' "$TOKEN" | base64 | tr -d '\\n')
+
+                        umask 077
+                        printf '{"auths":{"%s":{"auth":"%s"}}}\\n' \
+                            "$ECR_REGISTRY" "$AUTH" \
+                            > /kaniko/.docker/config.json
+
+                        unset TOKEN AUTH
+                        echo "ECR authentication completed"
+                    '''
+                }
+            }
+        }
+
+        stage('Build and Push') {
+            steps {
+                container(name: 'kaniko', shell: '/busybox/sh') {
+                    sh '''#!/busybox/sh
+                        set -eu
+
+                        /kaniko/executor \
+                            --context="dir://${WORKSPACE}/lesson-4" \
+                            --dockerfile="${WORKSPACE}/lesson-4/Dockerfile" \
+                            --destination="${IMAGE_URI}" \
+                            --cache=false
+                    '''
+                }
+            }
+        }
+
+        stage('Update GitOps') {
+            steps {
+                container('git') {
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'github-gitops',
+                            usernameVariable: 'GITHUB_USERNAME',
+                            passwordVariable: 'GITHUB_TOKEN'
+                        )
+                    ]) {
+                        sh '''
+                            set +x
+                            set -eu
+
+                            export GIT_TERMINAL_PROMPT=0
+
+                            ASKPASS=$(mktemp)
+                            trap 'rm -f "$ASKPASS"' EXIT
+
+                            cat > "$ASKPASS" <<'ASKPASS_EOF'
+#!/bin/sh
+case "$1" in
+    *Username*) printf '%s\\n' "$GITHUB_USERNAME" ;;
+    *Password*) printf '%s\\n' "$GITHUB_TOKEN" ;;
+esac
+ASKPASS_EOF
+
+                            chmod 700 "$ASKPASS"
+                            export GIT_ASKPASS="$ASKPASS"
+
+                            rm -rf "$WORKSPACE/gitops"
+
+                            git clone \
+                                --branch "$GITOPS_BRANCH" \
+                                --single-branch \
+                                "$GITOPS_REPO" \
+                                "$WORKSPACE/gitops"
+
+                            cd "$WORKSPACE/gitops"
+
+                            git config user.name "Jenkins CI"
+                            git config user.email "jenkins-ci@users.noreply.github.com"
+
+                            grep -q '^  tag:' "$GITOPS_VALUES"
+
+                            sed -i "s/^  tag:.*/  tag: \\"${IMAGE_TAG}\\"/" \
+                                "$GITOPS_VALUES"
+
+                            git add "$GITOPS_VALUES"
+
+                            if git diff --cached --quiet; then
+                                echo "Image tag is already up to date"
+                            else
+                                git commit -m "Deploy Django image ${IMAGE_TAG}"
+                                git push origin "$GITOPS_BRANCH"
+                            fi
+
+                            echo "GitOps repository updated successfully"
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "CI pipeline completed successfully"
+            echo "Published image: ${env.IMAGE_URI}"
+            echo "Argo CD will synchronize the GitOps repository"
+        }
+
+        failure {
+            echo "CI pipeline failed. Check the build logs."
+        }
+
+        always {
+            echo "Pipeline execution finished"
+        }
+    }
+}
