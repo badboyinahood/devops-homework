@@ -1,13 +1,12 @@
 pipeline {
     agent {
         kubernetes {
-            yamlFile 'lesson-8-9/jenkins/agent.yaml'
+            yamlFile 'lesson-8-9/jenkins-agent/agent.yaml'
             defaultContainer 'jnlp'
         }
     }
 
     options {
-        timestamps()
         disableConcurrentBuilds()
         skipDefaultCheckout(true)
         timeout(time: 30, unit: 'MINUTES')
