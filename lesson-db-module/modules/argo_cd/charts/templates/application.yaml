@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .Values.application.name }}
+  namespace: {{ .Release.Namespace }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.application.project }}
+
+  source:
+    repoURL: {{ required "GitOps repository URL is required" .Values.repository.url | quote }}
+    targetRevision: {{ .Values.application.targetRevision | quote }}
+    path: {{ .Values.application.path | quote }}
+    helm:
+      releaseName: {{ .Values.application.name }}
+      valueFiles:
+        - values.yaml
+
+  destination:
+    server: {{ .Values.application.destination.server | quote }}
+    namespace: {{ .Values.application.destination.namespace | quote }}
+
+  syncPolicy:
+    {{- toYaml .Values.application.syncPolicy | nindent 4 }}

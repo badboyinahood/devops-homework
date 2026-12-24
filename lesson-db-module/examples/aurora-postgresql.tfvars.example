@@ -1,0 +1,8 @@
+use_aurora              = true
+engine                  = "aurora-postgresql"
+engine_version          = "17.9"
+instance_class          = "db.t4g.medium"
+multi_az                = false
+deletion_protection     = false
+skip_final_snapshot     = true
+backup_retention_period = 1

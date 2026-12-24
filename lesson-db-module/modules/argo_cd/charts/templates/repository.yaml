@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.repository.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    argocd.argoproj.io/secret-type: repository
+type: Opaque
+stringData:
+  name: {{ .Values.repository.name | quote }}
+  type: {{ .Values.repository.type | quote }}
+  url: {{ required "GitOps repository URL is required" .Values.repository.url | quote }}

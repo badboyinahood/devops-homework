@@ -1,0 +1,8 @@
+use_aurora              = false
+engine                  = "postgres"
+engine_version          = "18.3"
+instance_class          = "db.t4g.micro"
+multi_az                = false
+deletion_protection     = false
+skip_final_snapshot     = true
+backup_retention_period = 1
