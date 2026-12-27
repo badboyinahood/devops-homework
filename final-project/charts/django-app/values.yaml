@@ -1,0 +1,38 @@
+replicaCount: 2
+
+image:
+  repository: "232547853268.dkr.ecr.eu-north-1.amazonaws.com/final-project-ecr"
+  tag: "bootstrap"
+  pullPolicy: IfNotPresent
+
+containerPort: 8000
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+config:
+  DJANGO_DEBUG: "False"
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,django-app,django-app.django.svc.cluster.local"
+  POSTGRES_DB: "appdb"
+  POSTGRES_HOST: "final-project-db.c9wg6yksm26n.eu-north-1.rds.amazonaws.com"
+  POSTGRES_PORT: "5432"
+  POSTGRES_SSLMODE: "require"
+
+secret:
+  existingSecret: django-app-secret
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
