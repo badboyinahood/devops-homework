@@ -1,5 +1,7 @@
 FROM python:3.12-alpine3.25
 
+RUN apk upgrade --no-cache
+
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
