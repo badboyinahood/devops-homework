@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-alpine3.25
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -9,8 +9,8 @@ COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN groupadd --system --gid 10001 django && \
-    useradd --system --uid 10001 --gid django django
+RUN addgroup -S -g 10001 django && \
+    adduser -S -D -H -u 10001 -G django django
 
 COPY --chown=django:django . .
 
